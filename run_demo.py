@@ -13,6 +13,9 @@ from src.graph_model import (
     parse_dimacs,
     parse_text,
 )
+# MA import - Member 4
+from src.ma import solve_ma
+from src.graph_model import random_graph
 
 # GA imports - Member 3
 from src.common import GAParams
@@ -130,6 +133,28 @@ def main() -> None:
             f"steps={r.iterations:4} backtracks={r.backtracks:3}  "
             f"{r.time_ms:.2f} ms  valid={g.is_valid(r.colouring)}"
         )
+
+    # ==========================================
+    # PART 5 - M4: Memetic Algorithm (GA vs MA)
+    # ==========================================
+
+    print("\n===== PART 5: MEMETIC ALGORITHM (GA vs MA) =====")
+
+    compare_params = GAParams(pop_size=30, generations=100, seed=42)
+
+    compare_graphs = {
+        "exam_schedule": load_preset("exam_schedule"),
+        "random n=30": random_graph(30, 0.3, seed=2),
+    }
+
+    for graph_name, graph in compare_graphs.items():
+        for solver in (solve_ga, solve_ma):
+            r = solver(graph, compare_params)
+            print(
+                f"  {graph_name:14} {r.algorithm:3} k={r.k_used} "
+                f"success={r.success} gens={r.iterations:3} "
+                f"{r.time_ms:7.1f} ms valid={graph.is_valid(r.colouring)}"
+            )
 
 
 if __name__ == "__main__":
