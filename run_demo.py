@@ -18,6 +18,9 @@ from src.graph_model import (
 from src.common import GAParams
 from src.ga import solve_ga
 
+# Backtracking import - Member 2
+from src.backtracking import solve_backtracking
+
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -112,6 +115,21 @@ def main() -> None:
 
     for message in result.log:
         print(" -", message)
+
+    # ==========================================
+    # PART 4 - M2: Backtracking Search
+    # ==========================================
+
+    print("\n===== PART 4: BACKTRACKING SEARCH =====")
+
+    for name, chi in EXPECTED_CHI.items():
+        g = load_preset(name)
+        r = solve_backtracking(g, timeout_s=10.0)
+        print(
+            f"  {name:16} k={r.k_used} (expected {chi})  "
+            f"steps={r.iterations:4} backtracks={r.backtracks:3}  "
+            f"{r.time_ms:.2f} ms  valid={g.is_valid(r.colouring)}"
+        )
 
 
 if __name__ == "__main__":
