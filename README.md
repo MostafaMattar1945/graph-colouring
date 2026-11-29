@@ -1,84 +1,235 @@
-# Graph Colouring Solver (AI310 / CS361)
+# Graph Colouring Problem Solver (AI310 / CS361)
 
-Backtracking, Genetic Algorithm and Memetic Algorithm for graph colouring (Python 3.10+).
+An interactive, high-performance evaluation platform for solving the NP-hard **Graph Colouring Problem (GCP)** using exact search (**Backtracking**) and evolutionary metaheuristics (**Genetic Algorithm** and **Memetic Algorithm**).
 
-## Status
+---
 
-| Part | Owner | State |
-|------|-------|-------|
-| Shared contract (`common.py`) and graph model (`graph_model.py`) | M1 | done |
-| Backtracking solver | M2 | done |
-| Genetic Algorithm + operators | M3 | done |
-| Memetic Algorithm + local search | M4 | not in the repo yet |
-| UI (`app.py`, Streamlit) | M5 | not in the repo yet |
-| Metrics, benchmark, integration tests | M6 | not in the repo yet |
+## 1. Project Status
 
-## Setup
+| Module | Component | Owner | State | Key Files |
+|---|---|:---:|:---:|---|
+| **M1** | Graph Model, Presets, File Parsers, Bounds | Team Lead / M1 | **Complete** | `src/graph_model.py`, `src/common.py` |
+| **M2** | Backtracking Solver (Ordering & Symmetry) | M2 | **Complete** | `src/backtracking.py`, `tests/test_backtracking.py` |
+| **M3** | Genetic Algorithm & Genetic Operators | M3 | **Complete** | `src/ga.py`, `src/ga_operators.py` |
+| **M4** | Memetic Algorithm & Hill-Climbing Local Search | M4 | **Complete** | `src/ma.py`, `src/local_search.py` |
+| **M5** | User Interface & Visualisation Engine | M5 | **Complete** | `app.py`, `docs/`, `tests/test_ui.py` |
+| **M6** | Benchmarks, Metrics & Report Integration | M6 | *In Progress* | `metrics.py`, `benchmark.py` |
+
+---
+
+## 2. System Architecture
+
+The architecture enforces strict separation of concerns, communicating exclusively through immutable dataclass contracts (`Graph`, `GAParams`, `Result`):
+
+```mermaid
+graph TD
+    subgraph Input_Layer [Input Layer]
+        P[Presets: 6 Benchmarks]
+        T[Plain Text Parser]
+        C[CSV Parser]
+        D[DIMACS .col Parser]
+        R[Erdos-Renyi Random G n,p]
+    end
+
+    subgraph Core_Model [Graph Model & Bounds - M1]
+        G[Graph Class: Adjacency, Conflicts, Validity]
+        B[Bounds: Clique Lower Bound & Greedy Upper Bound]
+    end
+
+    subgraph Solver_Engine [Algorithmic Solvers]
+        M2_BT[M2: Backtracking<br>Exact DFS with Degree Ordering & Pruning]
+        M3_GA[M3: Genetic Algorithm<br>Tournament Selection, 1-Pt Crossover, Mutation]
+        M4_MA[M4: Memetic Algorithm<br>GA Hybridized with Hill-Climbing Local Search]
+    end
+
+    subgraph Contract [Standardized Contract: common.py]
+        RES[Result Dataclass:<br>algorithm, success, colouring, k_used, conflicts, time_ms, iterations, history, log]
+    end
+
+    subgraph Presentation [Presentation & Visual Analytics - M5]
+        UI[Streamlit Web Dashboard: app.py]
+        T1[Tab 1: Graph Visualisation & Red Conflict Edges]
+        T2[Tab 2: GA vs MA Convergence Curves]
+        T3[Tab 3: Side-by-Side Comparison & CSV Export]
+        T4[Tab 4: Execution Trace & Backtracking Log]
+        CLI[CLI Sanity Check: run_demo.py]
+    end
+
+    Input_Layer --> Core_Model
+    Core_Model --> Solver_Engine
+    Solver_Engine --> Contract
+    Contract --> Presentation
+    UI --> T1
+    UI --> T2
+    UI --> T3
+    UI --> T4
+```
+
+---
+
+## 3. Project Directory Structure
+
+```text
+graph-colouring/
+├── app.py                      # [M5] Streamlit interactive UI & visualisation suite
+├── run_demo.py                 # [M1-M4] CLI demonstration and sanity check script
+├── requirements.txt            # Python dependencies (numpy, networkx, matplotlib, pandas, streamlit, pytest)
+├── pytest.ini                  # Pytest configuration (pythonpath = .)
+├── README.md                   # Project documentation & operational guide
+├── .gitignore                  # Git ignore patterns (.venv, __pycache__, etc.)
+│
+├── src/                        # Core Source Code Package
+│   ├── __init__.py             # Package exports
+│   ├── common.py               # Shared Interface Contract (Colouring, GAParams, Result, Graph)
+│   ├── graph_model.py          # [M1] Undirected Graph, Parsers, Presets, Bounds, GraphError
+│   ├── backtracking.py         # [M2] Exact Backtracking solver with degree ordering & pruning
+│   ├── ga_operators.py         # [M3] Selection, crossover, mutation, fitness operators
+│   ├── ga.py                   # [M3] Genetic Algorithm solver
+│   ├── local_search.py         # [M4] Hill-climbing local search operator
+│   └── ma.py                   # [M4] Memetic Algorithm solver
+│
+├── data/                       # Benchmark Graph Datasets
+│   ├── complete_k5.col         # DIMACS format: Complete graph K5 (chi = 5)
+│   ├── cycle_c5.csv            # CSV format: Cycle graph C5 (chi = 3)
+│   └── exam_schedule.txt       # Text format: Course scheduling conflict graph (chi = 3)
+│
+├── docs/                       # Project Documentation & Study Guides
+│   ├── M5_UI_PLAN_AND_HANDOFF.md # [M5] Full UI architecture, viva study guide & 3-min demo script
+│   ├── Graph_Colouring_Project_Guide.md # Comprehensive academic project manual
+│   └── Graph Colouring Problem Solver - Team Guide.md # Team execution milestones & contract rules
+│
+└── tests/                      # Automated Pytest Suite (106 tests passing)
+    ├── __init__.py
+    ├── test_graph_model.py     # [M1] 12 tests for graph model, parsers, and bounds
+    ├── test_backtracking.py    # [M2] 49 tests for exact backtracking solver & timeouts
+    ├── test_ga_operators.py    # [M3] 9 tests for genetic variation & selection operators
+    ├── test_ga.py              # [M3] 6 tests for GA execution & convergence
+    ├── test_local_search.py    # [M4] 8 tests for hill-climbing conflict repair
+    ├── test_ma.py              # [M4] 17 tests for Memetic Algorithm solver
+    └── test_ui.py              # [M5] 5 tests for UI components & multi-solver integration
+```
+
+---
+
+## 4. Setup and Installation
+
+### Prerequisites
+- Python 3.10+ (tested on Python 3.12)
+- Virtual environment recommended
+
+### Installation Steps
 
 ```bash
+# 1. Clone repository
+git clone https://github.com/MostafaMattar1945/graph-colouring.git
+cd graph-colouring
+
+# 2. Create and activate virtual environment
 python3 -m venv .venv
-source .venv/bin/activate      # Windows: .\.venv\Scripts\Activate.ps1
+
+# Linux / macOS:
+source .venv/bin/activate
+
+# Windows (Command Prompt / PowerShell):
+# .\.venv\Scripts\Activate.ps1
+
+# 3. Install required packages
 pip install -r requirements.txt
 ```
 
-## Run
+---
 
-Run everything from the project root.
+## 5. How to Run
+
+### 5.1 Interactive Web UI (Streamlit)
+
+Launch the visual dashboard with:
 
 ```bash
-python run_demo.py        # presets, bounds, file parsers and Genetic Algorithm demo
-python -m pytest -q       # unit tests
-# streamlit run app.py    # will work once M5 adds app.py
+# Make sure your virtual environment is active:
+source .venv/bin/activate
+streamlit run app.py
+
+# Or directly via venv path:
+./.venv/bin/streamlit run app.py
 ```
 
-## Import rule (everyone)
+The browser will open at `http://localhost:8501`.
 
-The code lives in the `src/` package. Always import from `src`:
+#### UI Features & Capabilities:
+1. **Graph Input Panel**:
+   - **Preset Benchmarks**: Load any of the 6 built-in benchmark graphs with known $\chi(G)$.
+   - **Manual Text**: Enter edge pairs (e.g. `A B\nB C` or `A-B, B-C`).
+   - **Random Graph $G(n, p)$**: Generate reproducible random graphs with vertex count, edge probability, and seed.
+   - **File Upload**: Upload `.txt`, `.csv`, or DIMACS `.col` graph files.
+2. **Algorithm Execution**:
+   - Run **Backtracking**, **Genetic Algorithm (GA)**, **Memetic Algorithm (MA)** individually, or run **Compare All** to evaluate all three simultaneously.
+3. **Hyperparameter Tuning**:
+   - Adjust population size, generations, mutation rate, crossover rate, tournament size, elitism, and local search iterations.
+4. **Analytical Dashboard Tabs**:
+   - **Visualisation**: Renders the coloured graph with fixed layout coordinates. Conflicting edges are highlighted in **dashed crimson lines**. Includes a colour legend and **PNG export**.
+   - **Convergence**: Plots conflict reduction curves over generations, directly comparing GA vs MA.
+   - **Comparison**: Side-by-side performance table (Colours $k$, conflicts, runtime in ms, steps/generations, backtracks, validity, optimality) with a runtime bar chart and **CSV export**.
+   - **Log**: Step-by-step search traces and pruning decisions.
+
+---
+
+### 5.2 CLI Demonstration Script
+
+Run the automated CLI demo to verify parsers, bounds, and solver executions:
+
+```bash
+python run_demo.py
+```
+
+---
+
+### 5.3 Automated Testing Suite
+
+Run all 106 automated tests across all modules:
+
+```bash
+# Run full test suite
+pytest
+
+# Run tests quietly with short summary
+pytest -q
+
+# Run specific module tests:
+pytest tests/test_ui.py            # M5 UI integration tests
+pytest tests/test_backtracking.py  # M2 Backtracking tests
+pytest tests/test_ga.py            # M3 Genetic Algorithm tests
+pytest tests/test_ma.py            # M4 Memetic Algorithm tests
+pytest tests/test_graph_model.py   # M1 Graph model tests
+```
+
+---
+
+## 6. Developer Guidelines & Import Rule
+
+### Standard Import Convention
+All code resides inside the `src/` package. Always import from `src`:
 
 ```python
 from src.common import Graph, Colouring, GAParams, Result
+from src.graph_model import load_preset, clique_lower_bound, greedy_upper_bound
+from src.backtracking import solve_backtracking
+from src.ga import solve_ga
+from src.ma import solve_ma
 ```
 
-Do **not** write `from common import ...`. The Team Guide PDF shows a flat layout
-without `src/`, so its snippets need `src.` added. Mixing both styles creates two
-different `Graph` and `GraphError` classes.
+### Solver Signature Contract
+All solvers adhere to identical input and output signatures:
 
-## Layout
-
-```
-src/common.py         Colouring, GAParams, Result (the Interface Contract)
-src/graph_model.py    Graph, parsers, random_graph, bounds, presets
-src/ga_operators.py   Genetic Algorithm operators (M3)
-src/ga.py             Genetic Algorithm solver (M3)
-data/                 example graphs: .txt, .csv, DIMACS .col
-tests/                pytest suites
-tests/test_ga_operators.py  GA operators tests
-tests/test_ga.py            GA solver tests
-run_demo.py           quick M1 and M3 check
+```python
+def solve_backtracking(g: Graph, timeout_s: float = 10.0) -> Result: ...
+def solve_ga(g: Graph, params: GAParams) -> Result: ...
+def solve_ma(g: Graph, params: GAParams) -> Result: ...
 ```
 
-## Graph API (M1)
+---
 
-- `Graph.from_edges(vertices, edges)`, `g.vertices`, `g.adj`, `g.edges`
-- `g.degree(v)`, `g.neighbors(v)` (sorted list, use it instead of looping over `g.adj[v]`)
-- `g.copy()`, `g.count_conflicts(colouring)`, `g.is_valid(colouring)`
-- Edges are undirected, duplicates are ignored, self-loops raise `GraphError`.
-
-Loading graphs:
-
-- `parse_text`: one edge per line (`A B`; `A-B` also works); `#` starts a comment.
-- `parse_csv`: `u,v` per line, header optional.
-- `parse_dimacs`: `p edge n m` then `e u v` (1-based ids).
-- `load_preset(name)`: `exam_schedule`, `petersen`, `cycle_c5`, `complete_k5`,
-  `bipartite_k33`, `grotzsch` (alias `myciel3`).
-- `random_graph(n, p, seed)`, `greedy_upper_bound(g)`, `clique_lower_bound(g)`.
-
-## Things to know
-
-- `count_conflicts` ignores vertices that have no colour yet. `is_valid` also fails
-  on an incomplete colouring. Solvers and tests must check both `success` and
-  `conflicts` (never report `success=True` when `conflicts > 0`).
-- Vertex names: `random_graph` uses `"0".."n-1"`, DIMACS files use `"1".."n"`.
-- `clique_lower_bound` is a heuristic clique, not the maximum one. On C5, Petersen
-  and Grotzsch it returns 2 while the chromatic number is larger. That is still a
-  valid lower bound.
+## 7. Documentation & Reference
+- **[`docs/M5_UI_PLAN_AND_HANDOFF.md`](docs/M5_UI_PLAN_AND_HANDOFF.md)**: M5 Master Plan, Technical Architecture, 10 Core TA Viva Questions & Answers, and 3-Minute Live Demo Sequence.
+- **[`docs/Graph Colouring Problem Solver - Team Guide.md`](docs/Graph%20Colouring%20Problem%20Solver%20-%20Team%20Guide.md)**: Team specifications and role breakdown.
+- **[`docs/Graph_Colouring_Project_Guide.md`](docs/Graph_Colouring_Project_Guide.md)**: Theoretical and empirical project manual.
