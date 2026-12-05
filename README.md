@@ -13,7 +13,7 @@ An interactive, high-performance evaluation platform for solving the NP-hard **G
 | **M3** | Genetic Algorithm & Genetic Operators | M3 | **Complete** | `src/ga.py`, `src/ga_operators.py` |
 | **M4** | Memetic Algorithm & Hill-Climbing Local Search | M4 | **Complete** | `src/ma.py`, `src/local_search.py` |
 | **M5** | User Interface & Visualisation Engine | M5 | **Complete** | `app.py`, `docs/`, `tests/test_ui.py` |
-| **M6** | Benchmarks, Metrics & Report Integration | M6 | *In Progress* | `metrics.py`, `benchmark.py` |
+| **M6** | Benchmarks, Metrics & Report Integration | M6 | *Complete** | `metrics.py`, `benchmark.py` |
 
 ---
 
