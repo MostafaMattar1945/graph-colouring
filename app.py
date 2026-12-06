@@ -4,7 +4,7 @@ Interactive Evaluation Suite: Backtracking, Genetic Algorithm, and Memetic Algor
 """
 
 import io
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -44,6 +44,84 @@ def execute_solver(algorithm: str, g: Graph, params: GAParams, bt_timeout: float
     elif algorithm == "MA":
         return solve_ma(g, params)
     raise ValueError(f"Unknown algorithm: {algorithm}")
+
+
+# -----------------------------------------------------------------------------
+# UI helpers (pure functions, unit-tested in tests/test_ui.py)
+# -----------------------------------------------------------------------------
+def describe_result(result: Result, timeout_s: Optional[float] = None) -> Tuple[str, str]:
+    """Return (level, message) for a solver result.
+
+    level is one of "success", "warning", "error" (the matching st.* function).
+    The timeout case is checked FIRST: a timed-out Backtracking run still returns a
+    valid (greedy) colouring with success=True, and must not be shown as an optimum.
+    """
+    if result.timed_out:
+        limit = f" after {timeout_s:g}s" if timeout_s is not None else ""
+        valid = result.success and result.conflicts == 0
+        return "warning", (
+            f"{result.algorithm} timed out{limit}. Showing the best colouring found "
+            f"(k = {result.k_used}, {'valid' if valid else 'NOT valid'}, NOT proven optimal). "
+            "Try GA or MA, or increase the timeout."
+        )
+    if not result.colouring:
+        return "warning", (
+            f"{result.algorithm} did not find a valid colouring "
+            f"(best attempt: {result.conflicts} conflicting edge(s) with k = {result.k_used}). "
+            "Try more generations, a larger population, or the Backtracking solver."
+        )
+    if result.success and result.conflicts == 0:
+        return "success", (
+            f"Valid colouring found ({result.algorithm}): "
+            f"k = {result.k_used}, conflicts = 0, runtime = {result.time_ms:.2f} ms"
+        )
+    return "error", f"Invalid colouring: contains {result.conflicts} conflicting edge(s)."
+
+
+def optimality_label(
+    result: Result,
+    known_chi: Optional[int] = None,
+    proven_chi: Optional[int] = None,
+) -> str:
+    """Text for the 'Optimal' column of the comparison table.
+
+    Backtracking proves optimality only when it finishes without a timeout.
+    GA/MA are heuristics: they are compared with the known chi (preset) or with the
+    chi proved by Backtracking in the same run (Compare All).
+    """
+    if result.timed_out:
+        return "Not proven (timeout)"
+    if not result.success or result.k_used is None:
+        return "No valid colouring"
+    if result.algorithm == "Backtracking":
+        return f"Proved optimal (χ = {result.k_used})"
+    chi = known_chi if known_chi else proven_chi
+    if chi is None:
+        return f"k = {result.k_used} (χ unknown)"
+    if result.k_used == chi:
+        return f"Optimal (k = χ = {chi})"
+    if result.k_used > chi:
+        return f"Sub-optimal (k = {result.k_used}, χ = {chi})"
+    return f"Inconsistent (k = {result.k_used} < χ = {chi})"
+
+
+def decode_upload(raw: bytes) -> str:
+    """Decode an uploaded file. Handles UTF-8 with BOM (Excel/Windows) and never crashes."""
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
+
+
+def _stretch(widget, *args, **kwargs):
+    """Call a Streamlit widget at full width on old and new Streamlit versions.
+
+    New versions use width="stretch"; use_container_width was deprecated and removed.
+    """
+    try:
+        return widget(*args, width="stretch", **kwargs)
+    except Exception:  # older Streamlit: 'width' not accepted in this form
+        return widget(*args, use_container_width=True, **kwargs)
 
 
 # -----------------------------------------------------------------------------
@@ -204,7 +282,7 @@ def main():
         elif input_method == "Upload File":
             uploaded_file = st.file_uploader("Upload Graph (.txt, .csv, .col):", type=["txt", "csv", "col"])
             if uploaded_file is not None:
-                content = uploaded_file.read().decode("utf-8")
+                content = decode_upload(uploaded_file.read())
                 filename = uploaded_file.name.lower()
                 try:
                     if filename.endswith(".csv"):
@@ -278,7 +356,7 @@ def main():
                         ga_params.ls_rate = st.slider("LS Rate:", min_value=0.1, max_value=1.0, value=1.0, step=0.1)
 
         st.markdown("---")
-        run_clicked = st.button("Run Solver", type="primary", use_container_width=True)
+        run_clicked = _stretch(st.button, "Run Solver", type="primary")
 
     # -------------------------------------------------------------------------
     # Main Dashboard
@@ -358,17 +436,10 @@ def main():
             else:
                 active_result = next(iter(results.values()))
 
-            if active_result and active_result.colouring:
-                if active_result.conflicts == 0 and active_result.success:
-                    st.success(
-                        f"Valid colouring found ({active_result.algorithm}): "
-                        f"k = {active_result.k_used}, conflicts = 0, runtime = {active_result.time_ms:.2f} ms"
-                    )
-                elif active_result.timed_out:
-                    st.warning(f"Timeout ({bt_timeout}s): time limit reached. Displaying best candidate colouring found.")
-                else:
-                    st.error(f"Invalid colouring: contains {active_result.conflicts} conflicting edge(s).")
+            level, message = describe_result(active_result, bt_timeout)
+            getattr(st, level)(message)
 
+            if active_result.colouring:
                 fig = render_graph_figure(current_graph, active_result.colouring, layout_pos)
                 st.pyplot(fig)
 
@@ -391,16 +462,23 @@ def main():
                 # Export PNG
                 buf = io.BytesIO()
                 fig.savefig(buf, format="png", dpi=250, bbox_inches="tight")
+                plt.close(fig)
                 st.download_button(
                     label=f"Download {active_result.algorithm} Graph (PNG)",
                     data=buf.getvalue(),
                     file_name=f"{active_result.algorithm.lower()}_graph.png",
                     mime="image/png"
                 )
+            else:
+                # No colouring to draw (e.g. GA/MA failed): show the plain graph.
+                fig = render_graph_figure(current_graph, None, layout_pos)
+                st.pyplot(fig)
+                plt.close(fig)
         else:
             st.info("Select an algorithm and click 'Run Solver' in the sidebar.")
             fig = render_graph_figure(current_graph, None, layout_pos)
             st.pyplot(fig)
+            plt.close(fig)
 
     # -------------------------------------------------------------------------
     # Tab 2: Convergence
@@ -430,6 +508,7 @@ def main():
             ax_conv.legend(fontsize=9)
             fig_conv.tight_layout()
             st.pyplot(fig_conv)
+            plt.close(fig_conv)
 
             st.caption("Figure: Best conflict count per generation. Local search in the Memetic Algorithm accelerates conflict reduction.")
         else:
@@ -441,20 +520,30 @@ def main():
     with tab3:
         st.subheader("Performance Comparison")
         if results:
+            bt_res = results.get("Backtracking")
+            proven_chi = (
+                bt_res.k_used
+                if bt_res is not None and bt_res.success and not bt_res.timed_out
+                else None
+            )
             rows = []
             for name, r in results.items():
                 rows.append({
                     "Algorithm": r.algorithm,
-                    "Colours (k)": r.k_used if r.k_used is not None else "N/A",
+                    "Colours (k)": r.k_used,
                     "Conflicts": r.conflicts,
                     "Time (ms)": round(r.time_ms, 2),
                     "Steps / Gens": r.iterations,
-                    "Backtracks": r.backtracks if r.algorithm == "Backtracking" else "N/A",
+                    "Backtracks": r.backtracks if r.algorithm == "Backtracking" else None,
                     "Valid": "Yes" if r.success and r.conflicts == 0 else "No",
-                    "Optimal": f"Proved (χ = {known_chi})" if (known_chi and r.k_used == known_chi and r.algorithm == "Backtracking") else (f"Found k = {r.k_used}" if r.k_used else "N/A")
+                    "Timed Out": "Yes" if r.timed_out else "No",
+                    "Optimal": optimality_label(r, known_chi, proven_chi),
                 })
             df = pd.DataFrame(rows)
-            st.dataframe(df, use_container_width=True)
+            # Integer columns with blanks (instead of mixing numbers and "N/A" text)
+            for col in ("Colours (k)", "Backtracks"):
+                df[col] = pd.array(df[col].tolist(), dtype="Int64")
+            _stretch(st.dataframe, df)
 
             if len(rows) > 1:
                 st.markdown("##### Execution Time (ms)")
@@ -463,6 +552,7 @@ def main():
                 ax_bar.set_ylabel("Time (ms)")
                 fig_bar.tight_layout()
                 st.pyplot(fig_bar)
+                plt.close(fig_bar)
 
             csv_data = df.to_csv(index=False).encode("utf-8")
             st.download_button(

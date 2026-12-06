@@ -43,7 +43,7 @@ graph TD
     end
 
     subgraph Contract [Standardized Contract: common.py]
-        RES[Result Dataclass:<br>algorithm, success, colouring, k_used, conflicts, time_ms, iterations, history, log]
+        RES[Result Dataclass:<br>algorithm, success, colouring, k_used, conflicts, time_ms, iterations, backtracks, history, log, timed_out]
     end
 
     subgraph Presentation [Presentation & Visual Analytics - M5]
@@ -72,6 +72,8 @@ graph TD
 ```text
 graph-colouring/
 ├── app.py                      # [M5] Streamlit interactive UI & visualisation suite
+├── benchmark.py                # [M6] Benchmark suites A-D (presets, scalability, DIMACS, convergence)
+├── metrics.py                  # [M6] Result verification (honesty checks), multi-seed metrics, DataFrames
 ├── run_demo.py                 # [M1-M4] CLI demonstration and sanity check script
 ├── requirements.txt            # Python dependencies (numpy, networkx, matplotlib, pandas, streamlit, pytest)
 ├── pytest.ini                  # Pytest configuration (pythonpath = .)
@@ -93,20 +95,35 @@ graph-colouring/
 │   ├── cycle_c5.csv            # CSV format: Cycle graph C5 (chi = 3)
 │   └── exam_schedule.txt       # Text format: Course scheduling conflict graph (chi = 3)
 │
+├── results/                    # Output of `python benchmark.py` (tables and plots for the report)
+│   ├── benchmark_presets.csv       # Suite A: BT vs GA vs MA on the 6 presets
+│   ├── benchmark_scalability.csv   # Suite B: random graphs G(n, p)
+│   ├── benchmark_dimacs.csv        # Suite C: DIMACS .col files
+│   ├── plot_presets_k_and_time.png
+│   ├── plot_scalability_time.png
+│   ├── plot_scalability_k.png
+│   └── plot_convergence_ga_vs_ma.png   # Suite D: GA vs MA convergence
+│
 ├── docs/                       # Project Documentation & Study Guides
 │   ├── M5_UI_PLAN_AND_HANDOFF.md # [M5] Full UI architecture, viva study guide & 3-min demo script
 │   ├── Graph_Colouring_Project_Guide.md # Comprehensive academic project manual
-│   └── Graph Colouring Problem Solver - Team Guide.md # Team execution milestones & contract rules
+│   ├── Graph Colouring Problem Solver - Team Guide.md # Team execution milestones & contract rules
+│   ├── REPORT_CHECKLIST.md     # Instructor requirements -> where each one is covered
+│   └── diagrams/               # Report diagrams (PNG) + make_diagrams.py to regenerate them
 │
-└── tests/                      # Automated Pytest Suite (106 tests passing)
+└── tests/                      # Automated Pytest Suite (176 tests passing)
     ├── __init__.py
-    ├── test_graph_model.py     # [M1] 12 tests for graph model, parsers, and bounds
-    ├── test_backtracking.py    # [M2] 49 tests for exact backtracking solver & timeouts
-    ├── test_ga_operators.py    # [M3] 9 tests for genetic variation & selection operators
-    ├── test_ga.py              # [M3] 6 tests for GA execution & convergence
-    ├── test_local_search.py    # [M4] 8 tests for hill-climbing conflict repair
-    ├── test_ma.py              # [M4] 17 tests for Memetic Algorithm solver
-    └── test_ui.py              # [M5] 5 tests for UI components & multi-solver integration
+    ├── test_graph_model.py     # [M1] 12 tests: graph model, parsers, bounds
+    ├── test_graph_validation.py# [M1] 18 tests: input validation and edge cases
+    ├── test_backtracking.py    # [M2] 49 tests: exact solver, ordering, symmetry, timeouts
+    ├── test_ga_operators.py    # [M3] 9 tests: selection, crossover, mutation
+    ├── test_ga.py              # [M3] 6 tests: GA execution & convergence
+    ├── test_local_search.py    # [M4] 8 tests: hill-climbing conflict repair
+    ├── test_ma.py              # [M4] 17 tests: Memetic Algorithm solver
+    ├── test_metrics.py         # [M6] 8 tests: result verification and metrics
+    ├── test_integration.py     # [M6] 5 tests: end-to-end pipeline and benchmark helpers
+    ├── test_solvers_contract.py# [M1-M6] 29 tests: every solver obeys the Result contract
+    └── test_ui.py              # [M5] 15 tests: UI helpers and headless Streamlit runs
 ```
 
 ---
@@ -186,7 +203,7 @@ python run_demo.py
 
 ### 5.3 Automated Testing Suite
 
-Run all 106 automated tests across all modules:
+Run all 176 automated tests across all modules:
 
 ```bash
 # Run full test suite
@@ -196,7 +213,7 @@ pytest
 pytest -q
 
 # Run specific module tests:
-pytest tests/test_ui.py            # M5 UI integration tests
+pytest tests/test_ui.py            # M5 UI tests (includes headless Streamlit runs)
 pytest tests/test_backtracking.py  # M2 Backtracking tests
 pytest tests/test_ga.py            # M3 Genetic Algorithm tests
 pytest tests/test_ma.py            # M4 Memetic Algorithm tests
@@ -229,7 +246,68 @@ def solve_ma(g: Graph, params: GAParams) -> Result: ...
 
 ---
 
-## 7. Documentation & Reference
+## 7. Benchmarks and Results
+
+`benchmark.py` runs the comparison of the three algorithms (each one solved separately, then compared on
+solution quality and speed) and writes the tables and plots used in the report to `results/`.
+
+```bash
+python benchmark.py --quick     # fast smoke run (3 seeds, small budget, 5 s Backtracking timeout)
+python benchmark.py             # full run (10 seeds, 10 s Backtracking timeout)
+python benchmark.py --seeds 5 --timeout 20   # custom
+```
+
+| Suite | What it measures | Output |
+|---|---|---|
+| A | BT vs GA vs MA on the 6 preset graphs (colours used vs true chi, runtime) | `benchmark_presets.csv`, `plot_presets_k_and_time.png` |
+| B | Scalability on random graphs G(n, p): runtime and colours as n grows | `benchmark_scalability.csv`, `plot_scalability_time.png`, `plot_scalability_k.png` |
+| C | DIMACS `.col` files placed in `data/` | `benchmark_dimacs.csv` |
+| D | Fixed-k convergence of GA vs MA (conflicts per generation, mean +/- std over seeds) | `plot_convergence_ga_vs_ma.png` |
+
+**Result semantics that every consumer of `Result` must respect**
+
+- `Backtracking` is exact: when `timed_out` is `False`, `k_used` **is** the chromatic number.
+- If Backtracking hits its time limit it returns `timed_out=True` with a **valid greedy colouring**
+  (`success=True`). That `k_used` is only an upper bound, **not** a proven optimum; the UI shows a
+  timeout warning and the benchmark never uses such a value as the true chi.
+- `GA` / `MA` are heuristics: `success=False` with `colouring=None` means "no valid colouring found",
+  which does not prove that none exists.
+
+---
+
+## 8. Tools, Languages and Libraries (for the report)
+
+| Category | Tool |
+|---|---|
+| Language | Python 3.10+ (tested on 3.12) |
+| User interface | Streamlit |
+| Graph drawing | NetworkX (layout), Matplotlib (rendering) |
+| Data tables / CSV export | pandas, NumPy |
+| Testing | pytest (176 automated tests) |
+| Version control | Git / GitHub |
+| Diagrams | Matplotlib (`docs/diagrams/make_diagrams.py`) |
+
+---
+
+## 9. Report Diagrams
+
+Generated by `python docs/diagrams/make_diagrams.py` (they follow the real code in `src/`):
+
+| File | Content |
+|---|---|
+| `docs/diagrams/block_diagram_system.png` | System block diagram (input, graph model, solvers, result contract, UI, benchmarks) |
+| `docs/diagrams/flowchart_backtracking_overall.png` | Backtracking: k-loop, bounds, timeout fallback |
+| `docs/diagrams/flowchart_backtracking_search.png` | Backtracking: recursive search, pruning, symmetry breaking |
+| `docs/diagrams/flowchart_genetic.png` | Genetic Algorithm flowchart |
+| `docs/diagrams/flowchart_memetic.png` | Memetic Algorithm flowchart (local search highlighted) |
+| `docs/diagrams/use_case_diagram.png` | Use-case diagram (user and developer/evaluator) |
+
+The checklist of what the course instructor requires, and where each item is covered, is in
+[`docs/REPORT_CHECKLIST.md`](docs/REPORT_CHECKLIST.md).
+
+---
+
+## 10. Documentation & Reference
 - **[`docs/M5_UI_PLAN_AND_HANDOFF.md`](docs/M5_UI_PLAN_AND_HANDOFF.md)**: M5 Master Plan, Technical Architecture, 10 Core TA Viva Questions & Answers, and 3-Minute Live Demo Sequence.
 - **[`docs/Graph Colouring Problem Solver - Team Guide.md`](docs/Graph%20Colouring%20Problem%20Solver%20-%20Team%20Guide.md)**: Team specifications and role breakdown.
 - **[`docs/Graph_Colouring_Project_Guide.md`](docs/Graph_Colouring_Project_Guide.md)**: Theoretical and empirical project manual.
