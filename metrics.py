@@ -156,7 +156,13 @@ def verify_result(
     if known_chi is None:
         is_optimal: Optional[bool] = None
     else:
-        is_optimal = bool(result.success and actual_valid and result.k_used == known_chi)
+        is_optimal = bool(
+    result.success
+    and actual_valid
+    and k_consistent
+    and chi_consistent
+    and result.k_used == known_chi
+)
 
     return {
         "passed": len(errors) == 0,
@@ -299,6 +305,29 @@ def _format_mean_std(mean: Optional[float], std: Optional[float], decimals: int 
     return f"{mean:.{decimals}f} ± {std_val:.{decimals}f}"
 
 
+def _optimal_label(algorithm: str, valid: bool, k_used: Optional[int],
+                   known_chi: Optional[int], timed_out: bool = False) -> str:
+    """Human-readable verdict that shows the reason, not just Yes/No.
+
+    Backtracking can *prove* optimality because it exhausts the search space.
+    The GA and the MA are heuristics, so they can only ever match a reference
+    chi(G) -- they are never "proved" optimal.
+    """
+    if timed_out:
+        return "Timed out"
+    if known_chi is None:
+        return "Unknown (χ not known)"
+    if not valid:
+        return "No valid colouring"
+    if k_used is None:
+        return "N/A"
+    if k_used == known_chi:
+        if algorithm == "Backtracking":
+            return f"Proved optimal (χ = {known_chi})"
+        return f"Optimal (k = χ = {known_chi})"
+    return f"Sub-optimal (k = {k_used}, χ = {known_chi})"
+
+
 def build_comparison_dataframe(
     results: List[Result],
     known_chi: Optional[int] = None,
@@ -317,21 +346,15 @@ def build_comparison_dataframe(
                 else r.conflicts
             )
             valid = bool(ver["passed"] and ver["actual_valid"] and r.success)
-            if known_chi is None:
-                optimal_str = "Unknown"
-            elif valid and ver["is_optimal"]:
-                optimal_str = "Yes"
-            else:
-                optimal_str = "No"
+            optimal_str = _optimal_label(
+                r.algorithm, valid, r.k_used, known_chi, bool(r.timed_out)
+            )
         else:
             conflicts_val = r.conflicts
             valid = bool(r.success and r.conflicts == 0 and r.colouring is not None)
-            if known_chi is None:
-                optimal_str = "Unknown"
-            elif valid and r.k_used == known_chi:
-                optimal_str = "Yes"
-            else:
-                optimal_str = "No"
+            optimal_str = _optimal_label(
+                r.algorithm, valid, r.k_used, known_chi, bool(r.timed_out)
+            )
 
         rows.append(
             {

@@ -1,3 +1,4 @@
+"""benchmark"""
 from __future__ import annotations
 
 import matplotlib
@@ -161,8 +162,9 @@ def run_fixed_k_convergence(
             ("MA", solve_ma_fixed_k, ma_results),
         ):
             t0 = time.perf_counter()
+            stats: Dict[str, Any] = {}
             best_ind, history, gens_used = fixed_fn(
-                graph, k, run_params, random.Random(s)
+                graph, k, run_params, random.Random(s), stats=stats
             )
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             colouring = dict(zip(vertices, best_ind))
@@ -178,6 +180,7 @@ def run_fixed_k_convergence(
                     time_ms=elapsed_ms,
                     iterations=gens_used,
                     history=list(history),
+                    avg_history=list(stats.get("avg_history", [])),
                 )
             )
 
@@ -199,7 +202,7 @@ def run_scalability_benchmark(
 
     frames: List[pd.DataFrame] = []
     convergence_data: Dict[str, Any] = {}
-    target_conv_n = 30 if 30 in sizes else sizes[len(sizes) // 2]
+    target_conv_n = max(sizes)  # largest graph: GA and MA behave differently there
 
     print(f"\n=== Suite B: Scalability Benchmark G(n, p={p}, graph_seed={graph_seed}) ===")
     for n in sizes:
@@ -471,61 +474,70 @@ def _plot_scalability_k(scalability_df: pd.DataFrame, out_path: Path) -> None:
     plt.close(fig)
 
 
-def _plot_convergence(convergence_data: Dict[str, Any], out_path: Path) -> None:
+def _draw_convergence(ax, results: Sequence[Result], algo: str, label: str, common_len: int) -> None:
+    """One algorithm on one axes: thin line per seed, bold mean +/- std band,
+    dashed mean of the population average."""
+    color = ALGO_COLORS[algo]
+    for r in results:
+        if r.history:
+            h = list(r.history) + [r.history[-1]] * (common_len - len(r.history))
+            ax.plot(range(len(h)), h, color=color, alpha=0.18, linewidth=0.8)
+    gens, mean, std = aggregate_convergence_histories(results, target_length=common_len)
+    if gens:
+        m, sd = np.array(mean), np.array(std)
+        ax.plot(gens, m, color=color, linewidth=2.2, label=f"{label} - best (mean)")
+        ax.fill_between(gens, np.maximum(m - sd, 0.0), m + sd, color=color, alpha=0.18)
+    avg_runs = [r.avg_history for r in results if r.avg_history]
+    if avg_runs:
+        length = max(common_len, max(len(a) for a in avg_runs))
+        padded = [list(a) + [a[-1]] * (length - len(a)) for a in avg_runs]
+        ax.plot(range(length), np.mean(np.array(padded, dtype=float), axis=0),
+                color=color, linestyle="--", linewidth=1.5, label=f"{label} - population average")
+    ax.set_xlabel("Generation")
+    ax.set_ylabel("Conflicts (monochromatic edges)")
+    ax.grid(True, linestyle="--", alpha=0.5)
+    ax.legend(fontsize=8.5)
+
+
+def _plot_convergence(convergence_data: Dict[str, Any], out_dir: Path) -> List[Path]:
+    """Writes three figures: GA alone, MA alone, and both side by side (same y axis)."""
     ga_results = convergence_data.get("ga_results", [])
     ma_results = convergence_data.get("ma_results", [])
-    n = convergence_data.get("n", 30)
+    n = convergence_data.get("n", "?")
     m = convergence_data.get("m", "?")
     conv_k = convergence_data.get("k", "?")
     num_seeds = convergence_data.get("num_seeds", max(len(ga_results), len(ma_results)))
+    subtitle = f"G(n={n}, m={m}), k={conv_k}, {num_seeds} seeds"
 
-    ga_lens = [len(r.history) for r in ga_results if r.history]
-    ma_lens = [len(r.history) for r in ma_results if r.history]
-    common_len = max(ga_lens + ma_lens) if (ga_lens or ma_lens) else 1
+    lens = [len(r.history) for r in ga_results + ma_results if r.history]
+    common_len = max(lens) if lens else 1
+    top = max([max(r.avg_history or r.history or [0]) for r in ga_results + ma_results] + [1]) * 1.05
 
-    ga_gens, ga_mean, ga_std = aggregate_convergence_histories(ga_results, target_length=common_len)
-    ma_gens, ma_mean, ma_std = aggregate_convergence_histories(ma_results, target_length=common_len)
+    paths: List[Path] = []
+    for algo, results, label in (("GA", ga_results, "GA"), ("MA", ma_results, "MA (GA + local search)")):
+        fig, ax = plt.subplots(figsize=(7.6, 4.6))
+        _draw_convergence(ax, results, algo, label, common_len)
+        ax.set_ylim(0, top)
+        ax.set_title(f"{algo} convergence - {subtitle}")
+        fig.tight_layout()
+        p = out_dir / f"plot_convergence_{algo.lower()}.png"
+        fig.savefig(p, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        paths.append(p)
 
-    fig, ax = plt.subplots(figsize=(8.2, 4.6))
-
-    if ga_gens:
-        ga_m = np.array(ga_mean)
-        ga_s = np.array(ga_std)
-        ax.plot(ga_gens, ga_m, color=ALGO_COLORS["GA"], linewidth=2.0, label="GA (mean ± std)")
-        ax.fill_between(
-            ga_gens,
-            np.maximum(ga_m - ga_s, 0.0),
-            ga_m + ga_s,
-            color=ALGO_COLORS["GA"],
-            alpha=0.18,
-        )
-
-    if ma_gens:
-        ma_m = np.array(ma_mean)
-        ma_s = np.array(ma_std)
-        ax.plot(
-            ma_gens,
-            ma_m,
-            color=ALGO_COLORS["MA"],
-            linewidth=2.0,
-            label="MA: GA + Local Search (mean ± std)",
-        )
-        ax.fill_between(
-            ma_gens,
-            np.maximum(ma_m - ma_s, 0.0),
-            ma_m + ma_s,
-            color=ALGO_COLORS["MA"],
-            alpha=0.18,
-        )
-
-    ax.set_xlabel("Generation")
-    ax.set_ylabel("Best Conflicts (Monochromatic Edges)")
-    ax.set_title(f"Suite D — Fixed-k Convergence on G(n={n}, m={m}, k={conv_k}) [{num_seeds} seeds]")
-    ax.grid(True, linestyle="--", alpha=0.5)
-    ax.legend()
+    fig, (ax_g, ax_m) = plt.subplots(1, 2, figsize=(14, 4.6), sharey=True)
+    _draw_convergence(ax_g, ga_results, "GA", "GA", common_len)
+    _draw_convergence(ax_m, ma_results, "MA", "MA (GA + local search)", common_len)
+    ax_g.set_ylim(0, top)
+    ax_g.set_title("GA")
+    ax_m.set_title("MA")
+    fig.suptitle(f"Suite D - fixed-k convergence, {subtitle}", fontweight="bold")
     fig.tight_layout()
-    fig.savefig(out_path, dpi=150, bbox_inches="tight")
+    p = out_dir / "plot_convergence_ga_vs_ma.png"
+    fig.savefig(p, dpi=150, bbox_inches="tight")
     plt.close(fig)
+    paths.append(p)
+    return paths
 
 
 def generate_plots(
@@ -552,9 +564,7 @@ def generate_plots(
         generated.append(p3)
 
     if convergence_data:
-        p4 = results_dir / "plot_convergence_ga_vs_ma.png"
-        _plot_convergence(convergence_data, p4)
-        generated.append(p4)
+        generated.extend(_plot_convergence(convergence_data, results_dir))
 
     print("\n=== Suite D: Generated Plots ===")
     for path in generated:
@@ -583,6 +593,15 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=None,
         help="Override Backtracking timeout in seconds (default: 10.0 full, 5.0 --quick).",
     )
+    parser.add_argument(
+        "--sizes",
+        type=int,
+        nargs="+",
+        default=None,
+        help="Vertex counts for the scalability suite (default: 10 20 30 50). "
+        "Try '--sizes 30 60 90 120 --p 0.5' to see Backtracking hit its timeout.",
+    )
+    parser.add_argument("--p", type=float, default=0.3, help="Edge probability of the random graphs (default 0.3).")
     return parser.parse_args(argv)
 
 
@@ -607,7 +626,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
 
     presets_df = run_presets_benchmark(seeds=seeds, params=params, timeout_s=timeout_s)
     scalability_df, convergence_data = run_scalability_benchmark(
-        seeds=seeds, params=params, timeout_s=timeout_s
+        seeds=seeds,
+        params=params,
+        timeout_s=timeout_s,
+        sizes=tuple(args.sizes) if args.sizes else (10, 20, 30, 50),
+        p=args.p,
     )
     run_dimacs_benchmark(seeds=seeds, params=params, timeout_s=timeout_s)
     generate_plots(presets_df, scalability_df, convergence_data)

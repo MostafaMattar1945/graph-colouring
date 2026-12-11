@@ -5,3 +5,6 @@ __pycache__/
 .ipynb_checkpoints/
 .vscode/
 .DS_Store
+
+ablation_backup.py
+results.zip

@@ -1,0 +1,3 @@
+﻿factor,level,algorithm,runs,success_rate,final_conflicts_mean,final_conflicts_std,gens_to_solve_mean,evaluations_mean,time_ms_mean
+survivor,generational+elite2,GA,20,0.0,6.35,1.9808291724745766,,7500,461.0679750001509
+survivor,mu+lambda,GA,20,10.0,3.1,1.5183093090324964,135.0,22175,1098.6221699999987

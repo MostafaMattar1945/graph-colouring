@@ -1,0 +1,4 @@
+﻿factor,level,algorithm,runs,success_rate,final_conflicts_mean,final_conflicts_std,gens_to_solve_mean,evaluations_mean,time_ms_mean
+selection,tournament,GA,20,0.0,6.35,1.9808291724745766,,7500,463.6988700002803
+selection,roulette,GA,20,0.0,13.75,2.844662592146544,,7500,563.2771700001285
+selection,rank,GA,20,0.0,9.65,1.2258187382102497,,7500,583.0094300004021
