@@ -5,7 +5,7 @@ Colouring = Dict[str, int]
 
 # Allowed values for the GA / MA design choices (validated in ga.solve_ga).
 SELECTIONS = ("tournament", "roulette", "rank")
-CROSSOVERS = ("one_point", "two_point", "uniform")
+CROSSOVERS = ("one_point", "two_point")
 MUTATIONS = ("random", "conflict")
 SURVIVORS = ("generational", "mu_plus_lambda")
 
@@ -24,7 +24,7 @@ class GAParams:
     ls_rate: float = 1.0
     seed: Optional[int] = None
     # --- added design choices (defaults keep the original behaviour) ---
-    crossover: str = "one_point"       # one_point | two_point | uniform
+    crossover: str = "one_point"       # one_point | two_point
     mutation: str = "random"           # random | conflict
     survivor: str = "generational"     # generational (+elitism) | mu_plus_lambda
 

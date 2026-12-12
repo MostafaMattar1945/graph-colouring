@@ -10,7 +10,7 @@ from src.ga import solve_ga, solve_ga_fixed_k
 from src.ga_operators import (
     conflict_directed_mutate, conflicting_genes, conflicts_of, create_individual, fitness,
     mutate, one_point_crossover, rank_selection, roulette_wheel_selection,
-    tournament_selection, two_point_crossover, uniform_crossover,
+    tournament_selection, two_point_crossover,
 )
 from src.graph_model import (
     EXPECTED_CHI, clique_lower_bound, greedy_upper_bound, list_presets, load_preset,
@@ -80,7 +80,7 @@ def test_fitness_range():
     assert 0 < fitness([0] * 5, g) < 1
 
 
-@pytest.mark.parametrize("op", [one_point_crossover, two_point_crossover, uniform_crossover])
+@pytest.mark.parametrize("op", [one_point_crossover, two_point_crossover])
 def test_crossover_keeps_length_and_genes(op):
     rng = random.Random(2)
     p1, p2 = [0] * 12, [1] * 12

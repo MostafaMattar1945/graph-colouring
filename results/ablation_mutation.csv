@@ -1,3 +1,3 @@
 ﻿factor,level,algorithm,runs,success_rate,final_conflicts_mean,final_conflicts_std,gens_to_solve_mean,evaluations_mean,time_ms_mean
-mutation,random,GA,20,0.0,6.35,1.9808291724745766,,7500.0,468.55378499994913
-mutation,conflict-directed,GA,20,30.0,1.4,1.3138933706635727,73.16666666666667,6347.5,608.0663349999668
+mutation,random,GA,20,0.0,6.35,1.9808291724745766,,7500.0,624.4810650008731
+mutation,conflict-directed,GA,20,30.0,1.4,1.3138933706635727,73.16666666666667,6347.5,837.7734499990765

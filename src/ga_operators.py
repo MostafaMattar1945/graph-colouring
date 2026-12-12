@@ -117,15 +117,6 @@ def two_point_crossover(parent1, parent2, rng=random):
             parent2[:a] + parent1[a:b] + parent2[b:])
 
 
-def uniform_crossover(parent1, parent2, rng=random):
-    _check_parents(parent1, parent2)
-    child1, child2 = parent1.copy(), parent2.copy()
-    for i in range(len(parent1)):
-        if rng.random() < 0.5:
-            child1[i], child2[i] = parent2[i], parent1[i]
-    return child1, child2
-
-
 # ---------------------------------------------------------------------------
 # Mutation
 # ---------------------------------------------------------------------------
@@ -168,5 +159,4 @@ def conflict_directed_mutate(individual, k, mutation_rate, rng=random, g=None):
 CROSSOVER_FUNCS = {
     "one_point": one_point_crossover,
     "two_point": two_point_crossover,
-    "uniform": uniform_crossover,
 }

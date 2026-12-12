@@ -58,7 +58,6 @@ def build_factors() -> Dict[str, List[Level]]:
         "crossover": [
             ("one_point", None, {"crossover": "one_point"}),
             ("two_point", None, {"crossover": "two_point"}),
-            ("uniform", None, {"crossover": "uniform"}),
         ],
         "mutation": [
             ("random", None, {"mutation": "random"}),
